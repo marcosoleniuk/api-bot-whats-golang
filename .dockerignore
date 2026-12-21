@@ -1,0 +1,12 @@
+# Contexto do build da API (Go). O painel tem o próprio contexto em web/.
+.git
+.github
+.idea
+graft
+web
+storage
+server.exe
+*.exe
+.env
+.env.*
+!.env.example

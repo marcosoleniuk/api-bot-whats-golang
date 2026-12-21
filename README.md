@@ -92,13 +92,25 @@ go mod download
 go run cmd/api/main.go
 ```
 
-### 3. Rodar com Docker
+### 3. Rodar com Docker (API + painel web)
 
 ```bash
-docker-compose up -d
+docker compose up -d --build
 ```
 
-O `docker-compose.yml` define a porta interna com a variável `SERVER_PORT`; confira que ela coincide com a porta publicada e com o healthcheck (`8080` por padrão no `Dockerfile`).
+O `docker-compose.yml` sobe dois serviços:
+
+| Serviço | Container | Porta no host | Descrição |
+| --- | --- | --- | --- |
+| `whatsapp-bot` | `whatsapp-bot-api-golang` | `${SERVER_PORT:-8080}` | API Go (internamente sempre na `8080`) |
+| `whatsapp-admin` | `whatsapp-bot-admin-web` | `${ADMIN_PORT:-3000}` | Painel de administração (Next.js) |
+
+O painel só sobe depois que o healthcheck da API passa e fala com ela pela rede interna (`BOT_API_URL=http://whatsapp-bot:8080`).
+Variáveis lidas do `.env` da raiz pelo compose: `API_TOKEN`, `SESSION_KEY`, `SERVER_PORT`, `ADMIN_PORT` e `ADMIN_COOKIE_SECURE`.
+
+> Os cookies de login do painel são `secure` por padrão e só funcionam em **HTTPS** (coloque um proxy reverso com TLS na frente da porta do painel). Para acessar por HTTP puro (ex.: rede local), defina `ADMIN_COOKIE_SECURE=false`.
+
+Use sempre `--build` ao atualizar o código: `docker compose up -d` sozinho reaproveita a imagem antiga.
 
 ### 4. Verificar
 
@@ -610,6 +622,8 @@ A cada `WHATSAPP_RECONNECT_DELAY` (valores abaixo de 10 s viram 30 s) a API veri
 ## Painel de administração (web)
 
 A pasta [`web/`](web/) contém um painel em **Next.js 16 + Tailwind 4 + shadcn/ui**, com tema escuro nas cores da logo.
+
+Em produção ele sobe junto com a API pelo `docker-compose.yml` (serviço `whatsapp-admin`, imagem gerada por [`web/Dockerfile`](web/Dockerfile) em modo `standalone`). Para desenvolver:
 
 ```bash
 cd web
