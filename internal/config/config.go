@@ -14,6 +14,16 @@ type Config struct {
 	WhatsApp WhatsAppConfig
 	Auth     AuthConfig
 	Database DatabaseConfig
+	Admin    AdminConfig
+}
+
+// AdminConfig configura o painel de administração servido pela própria API.
+type AdminConfig struct {
+	// WebDir é a pasta com o build estático do painel (web/out). Vazia ou
+	// inexistente desativa o painel.
+	WebDir string
+	// CookieSecure marca o cookie de sessão como "Secure" (exige HTTPS).
+	CookieSecure bool
 }
 
 type ServerConfig struct {
@@ -67,6 +77,10 @@ func Load() (*Config, error) {
 		Database: DatabaseConfig{
 			Driver: getEnv("DB_DRIVER", "sqlite3"),
 			DSN:    getEnv("DB_DSN", "file:whatsapp.db?_foreign_keys=on"),
+		},
+		Admin: AdminConfig{
+			WebDir:       getEnv("ADMIN_WEB_DIR", "web/out"),
+			CookieSecure: getBoolEnv("ADMIN_COOKIE_SECURE", true),
 		},
 	}
 

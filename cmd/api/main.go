@@ -96,7 +96,8 @@ func main() {
 	whatsappService.StartConnectionMonitor(appCtx)
 	whatsappService.StartVersionRefresh(appCtx)
 
-	router := setupRouter(messageHandler, sessionHandler, webhookHandler, conversationHandler, realtimeHandler, cfg, log)
+	adminHandler := handlers.NewAdminHandler(cfg, log)
+	router := setupRouter(messageHandler, sessionHandler, webhookHandler, conversationHandler, realtimeHandler, adminHandler, cfg, log)
 
 	server := &http.Server{
 		Addr:         ":" + cfg.Server.Port,
@@ -169,12 +170,19 @@ func setupRouter(
 	wh *handlers.WebhookHandler,
 	ch *handlers.ConversationHandler,
 	rh *handlers.RealtimeHandler,
+	ah *handlers.AdminHandler,
 	cfg *config.Config,
 	log *logger.Logger,
 ) *mux.Router {
 	r := mux.NewRouter()
 
-	r.HandleFunc("/health", mh.Health).Methods("GET")
+	jsonOnly := middleware.ContentTypeMiddleware()
+	r.Handle("/health", jsonOnly(http.HandlerFunc(mh.Health))).Methods("GET")
+
+	// Login do painel de administração (cookie de sessão httpOnly).
+	r.HandleFunc("/auth/login", ah.Login).Methods("POST")
+	r.HandleFunc("/auth/logout", ah.Logout).Methods("POST")
+	r.HandleFunc("/auth/me", ah.Me).Methods("GET")
 
 	api := r.PathPrefix("/api/v1").Subrouter()
 
@@ -220,14 +228,22 @@ func setupRouter(
 	r.Use(middleware.RecoveryMiddleware(log))
 	r.Use(middleware.LoggingMiddleware(log))
 	r.Use(middleware.CORSMiddleware())
-	r.Use(middleware.ContentTypeMiddleware())
-
+	api.Use(jsonOnly)
 	api.Use(func(next http.Handler) http.Handler {
 		return middleware.AuthMiddleware(cfg, log)(next)
 	})
 
-	r.NotFoundHandler = http.HandlerFunc(mh.NotFound)
-	r.MethodNotAllowedHandler = http.HandlerFunc(mh.MethodNotAllowed)
+	notFound := jsonOnly(http.HandlerFunc(mh.NotFound))
+	r.NotFoundHandler = notFound
+
+	// Painel de administração: build estático do Next.js servido pela própria API.
+	if ah.UIAvailable() {
+		r.PathPrefix("/").Handler(ah.ServeUI(notFound))
+		log.Infof("Painel de administração disponível em: http://localhost:%s/ (arquivos: %s)", cfg.Server.Port, cfg.Admin.WebDir)
+	} else {
+		log.Warnf("Painel de administração desativado: build não encontrado em %q (ADMIN_WEB_DIR)", cfg.Admin.WebDir)
+	}
+	r.MethodNotAllowedHandler = jsonOnly(http.HandlerFunc(mh.MethodNotAllowed))
 
 	return r
 }

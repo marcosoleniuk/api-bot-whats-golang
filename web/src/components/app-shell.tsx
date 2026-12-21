@@ -74,7 +74,7 @@ function SidebarBody({ tenantKey, onNavigate }: { tenantKey: string; onNavigate?
   const router = useRouter();
 
   async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await fetch("/auth/logout", { method: "POST" });
     router.replace("/login");
     router.refresh();
   }
@@ -105,13 +105,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    fetch("/api/auth/me", { cache: "no-store" })
+    fetch("/auth/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d: { tenantKey: string }) => setTenantKey(d.tenantKey))
+      .then((d: { data: { tenantKey: string } }) => setTenantKey(d.data.tenantKey))
       .catch(() => {
         // Recarregamento completo é intencional: limpa todo o estado do cliente.
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        window.location.assign("/login");
+        window.location.assign(`/login/?next=${encodeURIComponent(window.location.pathname)}`);
       });
   }, []);
 

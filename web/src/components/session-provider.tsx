@@ -23,7 +23,7 @@ const STORAGE_KEY = "wb_selected_session";
 export function SessionProvider({ tenantKey, children }: { tenantKey: string; children: React.ReactNode }) {
   const { data, error, loading, reload } = usePoll(() => api<SessionsData>("whatsapp/sessions"), 15_000);
   const sessions = useMemo(() => data?.sessions ?? [], [data]);
-  // O provider só monta no cliente (depois de /api/auth/me), então ler localStorage aqui é seguro.
+  // O provider só monta no cliente (depois de /auth/me), então ler localStorage aqui é seguro.
   const [preferredKey, setSelectedKeyState] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEY) ?? "";

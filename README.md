@@ -92,25 +92,31 @@ go mod download
 go run cmd/api/main.go
 ```
 
-### 3. Rodar com Docker (API + painel web)
+### 3. Rodar com Docker (imagem única: API + painel web)
+
+Um único `Dockerfile` gera uma imagem com um só processo: a API Go, que também serve o painel web (compilado como site estático). Não é preciso docker compose nem Node.js em produção.
 
 ```bash
-docker compose up -d --build
+docker build -t whatsapp-bot .
+docker run -d --name whatsapp-bot --restart unless-stopped \
+  --env-file .env \
+  -p 8080:8080 \
+  -v whatsapp-data:/app/data \
+  -v whatsapp-media:/app/storage/media \
+  whatsapp-bot
 ```
 
-O `docker-compose.yml` sobe dois serviços:
+Tudo na porta `8080`:
 
-| Serviço | Container | Porta no host | Descrição |
-| --- | --- | --- | --- |
-| `whatsapp-bot` | `whatsapp-bot-api-golang` | `${SERVER_PORT:-8080}` | API Go (internamente sempre na `8080`) |
-| `whatsapp-admin` | `whatsapp-bot-admin-web` | `${ADMIN_PORT:-3000}` | Painel de administração (Next.js) |
+| Caminho | O quê |
+| --- | --- |
+| `/` | Painel de administração |
+| `/api/v1/*` | API |
+| `/health` | Health check |
+| `/auth/*` | Login do painel |
 
-O painel só sobe depois que o healthcheck da API passa e fala com ela pela rede interna (`BOT_API_URL=http://whatsapp-bot:8080`).
-Variáveis lidas do `.env` da raiz pelo compose: `API_TOKEN`, `SESSION_KEY`, `SERVER_PORT`, `ADMIN_PORT` e `ADMIN_COOKIE_SECURE`.
-
-> Os cookies de login do painel são `secure` por padrão e só funcionam em **HTTPS** (coloque um proxy reverso com TLS na frente da porta do painel). Para acessar por HTTP puro (ex.: rede local), defina `ADMIN_COOKIE_SECURE=false`.
-
-Use sempre `--build` ao atualizar o código: `docker compose up -d` sozinho reaproveita a imagem antiga.
+> Com SQLite, aponte o banco para o volume: `DB_DSN=file:/app/data/whatsapp.db?_foreign_keys=on`.
+> Para atualizar o código, rode o `docker build` de novo e recrie o container (`docker rm -f whatsapp-bot` + `docker run ...`).
 
 ### 4. Verificar
 
@@ -161,6 +167,13 @@ curl http://localhost:8080/health
 | `API_TOKEN` | Token global da API | Sim |
 | `SESSION_KEY` | Valor obrigatório para inicialização da aplicação | Sim |
 
+### Painel de administração
+
+| Variável | Descrição | Padrão |
+| --- | --- | --- |
+| `ADMIN_WEB_DIR` | Pasta com o build estático do painel; se não existir, o painel fica desativado | `web/out` (na imagem Docker: `/app/web`) |
+| `ADMIN_COOKIE_SECURE` | Cookie de login com flag `Secure` (só HTTPS). Use `false` para acessar o painel por HTTP puro | `true` |
+
 ### Banco
 
 | Variável | Descrição | Exemplo |
@@ -197,6 +210,8 @@ O significado da chave depende do endpoint:
 Resposta `401` com `AUTH_INVALID` (token errado) ou `SESSION_KEY_REQUIRED` (chave ausente).
 
 `GET /health` **não** exige autenticação.
+
+**Painel web (cookie de sessão):** `POST /auth/login` com `{"apiToken": "...", "tenantKey": "..."}` valida o token e cria o cookie `wb_session` (`HttpOnly`, `SameSite=Strict`, 7 dias). O cookie guarda só a chave do tenant e a validade, assinadas com HMAC usando o `API_TOKEN`; trocar o token invalida todas as sessões. Sem token na requisição, as rotas `/api/v1/*` aceitam esse cookie (a chave padrão passa a ser a do tenant), e requisições que alteram dados precisam vir da mesma origem (proteção contra CSRF). `GET /auth/me` informa a sessão e `POST /auth/logout` encerra. Integrações com `apitoken` não mudam.
 
 > **Atenção:** a API não valida a chave do tenant contra uma lista; quem tem o `API_TOKEN` pode usar qualquer chave. Proteja o token.
 
@@ -623,7 +638,7 @@ A cada `WHATSAPP_RECONNECT_DELAY` (valores abaixo de 10 s viram 30 s) a API veri
 
 A pasta [`web/`](web/) contém um painel em **Next.js 16 + Tailwind 4 + shadcn/ui**, com tema escuro nas cores da logo.
 
-Em produção ele sobe junto com a API pelo `docker-compose.yml` (serviço `whatsapp-admin`, imagem gerada por [`web/Dockerfile`](web/Dockerfile) em modo `standalone`). Para desenvolver:
+Em produção ele é compilado como site estático (`pnpm build` gera `web/out/`) e servido pela própria API Go na mesma porta (ver [Rodar com Docker](#3-rodar-com-docker-imagem-única-api--painel-web)). Para desenvolver, rode a API e o `pnpm dev`, que repassa `/api/v1`, `/auth` e `/health` para a API:
 
 ```bash
 cd web
@@ -634,7 +649,7 @@ pnpm dev                     # http://localhost:3000
 
 Telas: Dashboard, Sessões (QR code com acompanhamento), Enviar mensagens (texto, mídia, áudio, vídeo, enquete, evento), Conversas, Webhooks (com logs) e Sistema (saúde e versão do WhatsApp Web).
 
-O login usa o `API_TOKEN` e a chave do tenant. As credenciais ficam em cookies `httpOnly` e as chamadas passam pelo proxy `/api/bot/*`, então o token nunca chega ao navegador. Detalhes em [`web/README.md`](web/README.md).
+O login usa o `API_TOKEN` e a chave do tenant. A API devolve um cookie de sessão `httpOnly` assinado (ver [Autenticação](#autenticação)), então o token nunca fica guardado no navegador. Detalhes em [`web/README.md`](web/README.md).
 
 ## Collection do Postman
 

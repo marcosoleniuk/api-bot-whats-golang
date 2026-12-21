@@ -5,6 +5,7 @@ import (
 	"boot-whatsapp-golang/internal/models"
 	"boot-whatsapp-golang/pkg/logger"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -46,7 +47,30 @@ func AuthMiddleware(cfg *config.Config, log *logger.Logger) func(http.Handler) h
 				sessionKey = r.URL.Query().Get("session_key")
 			}
 
-			if apiToken != cfg.Auth.APIToken {
+			// Painel web: sem token, aceita o cookie de sessão assinado.
+			viaSession := false
+			if apiToken == "" {
+				if tenant, ok := AdminSessionFromRequest(r, cfg.Auth.APIToken); ok {
+					viaSession = true
+					if sessionKey == "" {
+						sessionKey = tenant
+					}
+				}
+			}
+
+			if viaSession && !IsSafeMethod(r.Method) && !SameOrigin(r) {
+				log.Warnf("Requisição com cookie de sessão bloqueada por origem diferente (%s %s)", r.Method, r.URL.Path)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				_ = json.NewEncoder(w).Encode(models.NewErrorResponse(
+					"Origem da requisição não permitida",
+					"CSRF_REJECTED",
+					nil,
+				))
+				return
+			}
+
+			if !viaSession && subtle.ConstantTimeCompare([]byte(apiToken), []byte(cfg.Auth.APIToken)) != 1 {
 				log.Warnf("Tentativa de acesso não autorizado de %s - Token inválido",
 					r.RemoteAddr)
 

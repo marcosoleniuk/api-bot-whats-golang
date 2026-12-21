@@ -18,7 +18,7 @@ const PAGE = 100;
 
 function MediaPreview({ m }: { m: ChatMessage }) {
   if (!m.media_download_url) return null;
-  const src = m.media_download_url.replace(/^\/api\/v1\//, "/api/bot/");
+  const src = m.media_download_url;
   const type = m.message_type;
   if (type === "image" || type === "sticker")
     // eslint-disable-next-line @next/next/no-img-element

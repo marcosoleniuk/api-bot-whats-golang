@@ -21,13 +21,30 @@ interface Options {
   signal?: AbortSignal;
 }
 
-/** Chama a Bot API via proxy autenticado (/api/bot/*). Retorna o envelope completo. */
+/** URL da API para um caminho relativo ("health" -> /health, demais -> /api/v1/...). */
+export function apiUrl(path: string): string {
+  const p = path.replace(/^\/+/, "");
+  return p === "health" ? "/health" : `/api/v1/${p}`;
+}
+
+function goToLogin() {
+  if (typeof window === "undefined" || window.location.pathname.startsWith("/login")) return;
+  const next = encodeURIComponent(window.location.pathname);
+  // Recarregamento completo é intencional: limpa todo o estado do cliente.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/login/?next=${next}`);
+}
+
+/**
+ * Chama a Bot API (mesma origem; a autenticação vai no cookie de sessão
+ * httpOnly criado em /auth/login). Retorna o envelope completo.
+ */
 export async function apiRaw<T = unknown>(path: string, opts: Options = {}): Promise<Envelope<T>> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers["content-type"] = "application/json";
-  if (opts.sessionKey) headers["x-session-key"] = opts.sessionKey;
+  if (opts.sessionKey) headers["X-WhatsApp-Session-Key"] = opts.sessionKey;
 
-  const res = await fetch(`/api/bot/${path.replace(/^\/+/, "")}`, {
+  const res = await fetch(apiUrl(path), {
     method: opts.method ?? "GET",
     headers,
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
@@ -35,12 +52,10 @@ export async function apiRaw<T = unknown>(path: string, opts: Options = {}): Pro
     cache: "no-store",
   });
 
-  // 401 vindo do proxy (cookie ausente/expirado) -> volta para o login.
-  if (res.status === 401 && res.headers.get("x-auth-source") === "proxy" && typeof window !== "undefined") {
-    // Recarregamento completo é intencional: limpa todo o estado do cliente.
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign("/login");
-    throw new ApiError("Sessão expirada", 401);
+  // Sessão ausente ou expirada -> volta para o login.
+  if (res.status === 401) {
+    goToLogin();
+    throw new ApiError("Sessão expirada. Entre novamente.", 401);
   }
 
   const text = await res.text();
