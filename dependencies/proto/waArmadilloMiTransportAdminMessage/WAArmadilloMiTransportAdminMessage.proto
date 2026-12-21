@@ -65,6 +65,81 @@ message MiTransportAdminMessage {
 		optional Action action = 2;
 	}
 
+	message XmatMessengerChatFontChange {
+		optional int64 actorID = 1;
+	}
+
+	message XmatHomebaseStatusChanged {
+		optional string statusType = 1;
+		optional int64 actorID = 2;
+		optional string actorName = 3;
+		optional int64 pauseDurationSeconds = 4;
+	}
+
+	message XmatHomebaseActionSummary {
+		optional string text = 1;
+		optional string fullText = 2;
+		optional string ctaText = 3;
+		optional int64 householdID = 4;
+		optional string destinationViewID = 5;
+		optional string destinationViewName = 6;
+		optional string destinationWidgetType = 7;
+		optional string sourceMessageID = 8;
+		optional string actionContentBlob = 9;
+	}
+
+	message XmatPetInteraction {
+		optional string petName = 1;
+		optional string actionKey = 2;
+	}
+
+	message XmatMessengerMessageReminderTriggered {
+		optional int64 offlineThreadingID = 1;
+		optional string scheduledTime = 2;
+		optional int64 scheduledTimeMS = 3;
+	}
+
+	message XmatMessengerMessageReminderSet {
+		optional int64 offlineThreadingID = 1;
+		optional string scheduledTime = 2;
+		optional int64 scheduledTimeMS = 3;
+	}
+
+	message XmatSetParticipantUpdateMode {
+		optional string participantUpdateMode = 1;
+		optional int64 setterID = 2;
+		optional int64 transportThreadFbid = 3;
+	}
+
+	message XmatGroupThreadCreated {
+		optional string threadSubtype = 1;
+	}
+
+	message XmatChangeThreadName {
+		optional string newThreadName = 1;
+	}
+
+	message XmatChangeThreadAdmins {
+		optional string adminEvent = 1;
+		optional int64 targetID = 2;
+		optional string threadCategory = 3;
+		optional string adminType = 4;
+	}
+
+	message XmatRemoveParticipant {
+		optional int64 removedParticipantFbid = 1;
+	}
+
+	message XmatAddParticipants {
+		repeated int64 participantsAdded = 1 [packed=true];
+		optional bool addedThroughJoinRequests = 2;
+	}
+
+	message XmatGenAIRateLimitUpsell {
+		optional string adminText = 1;
+		optional int64 rateLimitUntilSec = 2;
+	}
+
 	message XmatGenAITaskAdd {
 		optional int64 taskID = 1;
 	}
@@ -153,6 +228,8 @@ message MiTransportAdminMessage {
 		optional string senderName = 1;
 		optional string senderID = 2;
 		optional string limitSharingType = 3;
+		optional string sharingLevel = 4;
+		optional string previousSharingLevel = 5;
 	}
 
 	message XmatMagicWords {
@@ -276,8 +353,22 @@ message MiTransportAdminMessage {
 		XmatPinMessageV2 xmatPinMessageV2 = 31;
 		XmatUnpinMessageV2 xmatUnpinMessageV2 = 32;
 		XmatGenAITaskAdd xmatGenaiTaskAdd = 33;
+		XmatAddParticipants xmatAddParticipants = 37;
+		XmatRemoveParticipant xmatRemoveParticipant = 38;
+		XmatChangeThreadAdmins xmatChangeThreadAdmins = 39;
+		XmatChangeThreadName xmatChangeThreadName = 40;
+		XmatGroupThreadCreated xmatGroupThreadCreated = 41;
+		XmatSetParticipantUpdateMode xmatSetParticipantUpdateMode = 42;
+		XmatMessengerMessageReminderSet xmatMessengerMessageReminderSet = 43;
+		XmatMessengerMessageReminderTriggered xmatMessengerMessageReminderTriggered = 44;
+		XmatGenAIRateLimitUpsell xmatGenaiRateLimitUpsell = 45;
+		XmatPetInteraction xmatPetInteraction = 46;
+		XmatHomebaseActionSummary xmatHomebaseActionSummary = 47;
+		XmatMessengerChatFontChange xmatMessengerChatFontChange = 48;
+		XmatHomebaseStatusChanged xmatHomebaseStatusChanged = 49;
 	}
 
 	optional bool skipBumpThread = 34;
 	optional bool skipSnippetUpdate = 35;
+	optional string readonlyMetadataDataclass = 36;
 }

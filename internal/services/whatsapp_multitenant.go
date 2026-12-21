@@ -156,6 +156,9 @@ type MultiTenantWhatsAppService struct {
 	waVersionMu        sync.RWMutex
 	versionRefreshStop chan struct{}
 	lastOutdatedFix    time.Time
+
+	// Uma trava por sessão para impedir reconexões simultâneas (clientes duplicados).
+	reconnectLocks sync.Map
 }
 
 type pendingEventFallback struct {
@@ -1072,7 +1075,41 @@ func (s *MultiTenantWhatsAppService) downloadInboundMedia(client *whatsmeow.Clie
 	return data, nil
 }
 
+// reconnectLock devolve a trava de reconexão de uma sessão.
+func (s *MultiTenantWhatsAppService) reconnectLock(sessionKey string) *sync.Mutex {
+	lock, _ := s.reconnectLocks.LoadOrStore(sessionKey, &sync.Mutex{})
+	return lock.(*sync.Mutex)
+}
+
+// reconnectSession reconecta uma sessão pareada. É idempotente: se já houver uma
+// reconexão em andamento ou o cliente atual estiver conectado, não faz nada; e
+// sempre encerra o cliente anterior antes de criar outro. Dois clientes no mesmo
+// dispositivo geram "StreamReplaced" e corrompem as sessões de criptografia
+// (o destinatário vê "Aguardando mensagem").
 func (s *MultiTenantWhatsAppService) reconnectSession(session *models.WhatsAppSession) error {
+	if session == nil {
+		return fmt.Errorf("sessão inválida")
+	}
+	lock := s.reconnectLock(session.WhatsAppSessionKey)
+	if !lock.TryLock() {
+		s.logger.Infof("[%s] Reconexão já em andamento - ignorando nova tentativa", session.WhatsAppSessionKey)
+		return nil
+	}
+	handedOff := false
+	defer func() {
+		if !handedOff {
+			lock.Unlock()
+		}
+	}()
+
+	if existing, ok := s.clients.Get(session.WhatsAppSessionKey); ok && existing != nil && existing.Client != nil {
+		if existing.Client.IsConnected() {
+			return nil
+		}
+		// Encerra o cliente antigo (também cancela a reconexão automática dele).
+		existing.Client.Disconnect()
+	}
+
 	ctx := context.Background()
 
 	var deviceStore *store.Device
@@ -1125,7 +1162,10 @@ func (s *MultiTenantWhatsAppService) reconnectSession(session *models.WhatsAppSe
 	waClient := &WhatsAppClient{Client: client, Session: session}
 	s.clients.Set(session.WhatsAppSessionKey, waClient)
 
+	// A trava só é liberada quando a tentativa de conexão termina.
+	handedOff = true
 	go func() {
+		defer lock.Unlock()
 		if err := client.Connect(); err != nil {
 			s.logger.Errorf("Falha ao reconectar sessão %s: %v", session.WhatsAppSessionKey, err)
 			_ = s.repository.UpdateStatus(session.ID, models.SessionStatusDisconnected, "", "")
@@ -1767,8 +1807,8 @@ func extractPollCreationMessage(msg *waE2E.Message) *waE2E.PollCreationMessage {
 	if poll := msg.GetPollCreationMessageV5(); poll != nil {
 		return poll
 	}
-	if fp := msg.GetPollCreationMessageV6(); fp != nil && fp.GetMessage() != nil {
-		return extractPollCreationMessage(fp.GetMessage())
+	if poll := msg.GetPollCreationMessageV6(); poll != nil {
+		return poll
 	}
 	if fp := msg.GetPollCreationMessageV4(); fp != nil && fp.GetMessage() != nil {
 		return extractPollCreationMessage(fp.GetMessage())

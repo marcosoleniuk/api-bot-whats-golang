@@ -112,14 +112,15 @@ func (cli *Client) RejectCall(ctx context.Context, callFrom types.JID, callID st
 		return ErrNotLoggedIn
 	}
 	ownID, callFrom = ownID.ToNonAD(), callFrom.ToNonAD()
+	rejectNode := waBinary.Node{
+		Tag:     "reject",
+		Attrs:   waBinary.Attrs{"call-id": callID, "call-creator": callFrom, "count": "0"},
+		Content: nil,
+	}
 	return cli.sendNode(ctx, waBinary.Node{
-		Tag:   "call",
-		Attrs: waBinary.Attrs{"id": cli.GenerateMessageID(), "from": ownID, "to": callFrom},
-		Content: []waBinary.Node{{
-			Tag:     "reject",
-			Attrs:   waBinary.Attrs{"call-id": callID, "call-creator": callFrom, "count": "0"},
-			Content: nil,
-		}},
+		Tag:     "call",
+		Attrs:   waBinary.Attrs{"id": cli.GenerateMessageID(), "from": ownID, "to": callFrom},
+		Content: []waBinary.Node{rejectNode},
 	})
 }
 
@@ -200,11 +201,11 @@ func (cli *Client) CreateCallLink(ctx context.Context, mediaType CallLinkType, e
 
 	linkCreateResp, ok := resp.GetOptionalChildByTag("link_create")
 	if !ok {
-		return "", fmt.Errorf("unexpected call link response: %s", resp.XMLString())
+		return "", fmt.Errorf("unexpected call link response: %s", resp)
 	}
 	token := linkCreateResp.AttrGetter().OptionalString("token")
 	if token == "" {
-		return "", fmt.Errorf("call link response didn't contain token: %s", resp.XMLString())
+		return "", fmt.Errorf("call link response didn't contain token: %s", resp)
 	}
 	return token, nil
 }

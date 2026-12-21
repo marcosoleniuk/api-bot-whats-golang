@@ -9,20 +9,33 @@ package binary
 import (
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 )
 
-// Options to control how Node.XMLString behaves.
+// Options to control how Node.String behaves.
 var (
 	IndentXML            = false
 	MaxBytesToPrintAsHex = 128
 )
 
-// XMLString converts the Node to its XML representation
-func (n *Node) XMLString() string {
+// Credentials that Node.String doesn't print: attributes by element tag, and child element content by parent tag.
+var (
+	redactedAttrs = map[string][]string{
+		"media_conn": {"auth", "ip_token"},
+	}
+	redactedChildren = map[string][]string{
+		"relay": {"token", "auth_token", "key", "hbh_key"},
+	}
+)
+
+const redacted = "[redacted]"
+
+// String converts the Node to its XML representation
+func (n Node) String() string {
 	content := n.contentString()
 	if len(content) == 0 {
 		return fmt.Sprintf("<%[1]s%[2]s/>", n.Tag, n.attributeString())
@@ -41,6 +54,9 @@ func (n *Node) attributeString() string {
 	stringAttrs := make([]string, len(n.Attrs)+1)
 	i := 1
 	for key, value := range n.Attrs {
+		if slices.Contains(redactedAttrs[n.Tag], key) {
+			value = redacted
+		}
 		stringAttrs[i] = fmt.Sprintf(`%s="%v"`, key, value)
 		i++
 	}
@@ -66,7 +82,10 @@ func (n *Node) contentString() []string {
 	switch content := n.Content.(type) {
 	case []Node:
 		for _, item := range content {
-			split = append(split, strings.Split(item.XMLString(), "\n")...)
+			if slices.Contains(redactedChildren[n.Tag], item.Tag) {
+				item.Content = redacted
+			}
+			split = append(split, strings.Split(item.String(), "\n")...)
 		}
 	case []byte:
 		if strContent := printable(content); len(strContent) > 0 {

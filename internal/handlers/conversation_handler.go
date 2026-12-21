@@ -53,7 +53,7 @@ func (h *ConversationHandler) writeJSON(w http.ResponseWriter, status int, paylo
 	w.WriteHeader(status)
 
 	if err := json.NewEncoder(w).Encode(payload); err != nil {
-		h.log.Error("Erro ao codificar JSON: %v", err)
+		h.log.Errorf("Erro ao codificar JSON: %v", err)
 	}
 }
 
@@ -109,7 +109,7 @@ func (h *ConversationHandler) handleConversation(w http.ResponseWriter, r *http.
 
 	messages, total, err := h.messageService.GetConversation(sessionID, contact, limit, offset, includeMedia)
 	if err != nil {
-		h.log.Error("Erro ao recuperar conversa: %v", err)
+		h.log.Errorf("Erro ao recuperar conversa: %v", err)
 		h.writeError(w, http.StatusInternalServerError, "Erro ao recuperar conversa")
 		return
 	}
@@ -143,7 +143,7 @@ func (h *ConversationHandler) handleContacts(w http.ResponseWriter, r *http.Requ
 
 	contacts, err := h.messageService.GetContacts(sessionID)
 	if err != nil {
-		h.log.Error("Erro ao recuperar contatos: %v", err)
+		h.log.Errorf("Erro ao recuperar contatos: %v", err)
 		h.writeError(w, http.StatusInternalServerError, "Erro ao recuperar contatos")
 		return
 	}
@@ -175,7 +175,7 @@ func (h *ConversationHandler) handleStats(w http.ResponseWriter, r *http.Request
 
 	stats, err := h.messageService.GetMessageStats(sessionID)
 	if err != nil {
-		h.log.Error("Erro ao recuperar estatísticas: %v", err)
+		h.log.Errorf("Erro ao recuperar estatísticas: %v", err)
 		h.writeError(w, http.StatusInternalServerError, "Erro ao recuperar estatísticas")
 		return
 	}
